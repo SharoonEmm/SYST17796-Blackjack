@@ -1,43 +1,48 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
-
 
 package ca.sheridancollege.project.models;
 
 import ca.sheridancollege.project.Player;
-import javax.swing.JOptionPane;
+import java.util.Scanner;
 
+/**
+ * Represents the Blackjack player and manages
+ * the player's hand, balance, bets and actions.
+ */
 public class BlackjackPlayer extends Player {
 
-    private static final double DEFAULT_BALANCE = 1000.00;
+    private static final int DEFAULT_BALANCE = 100;
 
     private final Hand hand;
-    private double balance;
-    private double currentBet;
+    private int balance;
+    private int currentBet;
     private boolean standing;
     private Deck deck;
+    private Scanner input;
 
     public BlackjackPlayer(String name) {
         this(name, DEFAULT_BALANCE);
     }
 
-    public BlackjackPlayer(String name, double startingBalance) {
+    public BlackjackPlayer(String name, int startingBalance) {
         super(requireName(name));
 
-        if (!Double.isFinite(startingBalance) || startingBalance < 0) {
-            throw new IllegalArgumentException("Starting balance must be zero or greater.");
+        if (startingBalance < 0) {
+            throw new IllegalArgumentException(
+                    "Starting balance cannot be negative.");
         }
 
-        balance = startingBalance;
-        hand = new Hand();
+        this.balance = startingBalance;
+        this.hand = new Hand();
+        this.currentBet = 0;
+        this.standing = false;
     }
 
     private static String requireName(String name) {
         if (name == null || name.trim().isEmpty()) {
-            throw new IllegalArgumentException("Player name cannot be blank.");
+            throw new IllegalArgumentException(
+                    "Player name cannot be blank.");
         }
+
         return name.trim();
     }
 
@@ -45,11 +50,11 @@ public class BlackjackPlayer extends Player {
         return hand;
     }
 
-    public double getBalance() {
+    public int getBalance() {
         return balance;
     }
 
-    public double getCurrentBet() {
+    public int getCurrentBet() {
         return currentBet;
     }
 
@@ -58,171 +63,161 @@ public class BlackjackPlayer extends Player {
     }
 
     public void setDeck(Deck deck) {
-        if (deck == null) {
-            throw new IllegalArgumentException("Deck cannot be null.");
-        }
         this.deck = deck;
     }
 
-    public boolean placeBet(double amount) {
-        if (!Double.isFinite(amount)
-                || amount <= 0
-                || amount > balance
-                || currentBet > 0) {
+    public void setInput(Scanner input) {
+        this.input = input;
+    }
+
+    /**
+     * Validates and stores the player's bet.
+     */
+    public boolean placeBet(int amount) {
+
+        if (amount <= 0 || amount > balance || currentBet != 0) {
             return false;
         }
 
         currentBet = amount;
-        balance -= amount;
         return true;
     }
 
+    /**
+     * Prompts the player to enter a valid bet.
+     */
     public boolean promptForBet() {
-        while (currentBet == 0) {
-            String input = JOptionPane.showInputDialog(
-                    null,
-                    getName() + ", enter your bet.\nBalance: " + moneyText(balance),
-                    "Place Bet",
-                    JOptionPane.QUESTION_MESSAGE
-            );
 
-            if (input == null) {
+        if (balance <= 0) {
+            System.out.println("Insufficient points.");
+            return false;
+        }
+
+        while (currentBet == 0) {
+
+            System.out.println("Balance: " + balance + " points");
+            System.out.print("Enter your bet: ");
+
+            if (!input.hasNextLine()) {
                 return false;
             }
 
             try {
-                double amount = Double.parseDouble(input.trim());
+                int amount = Integer.parseInt(input.nextLine().trim());
 
                 if (placeBet(amount)) {
                     return true;
                 }
 
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Enter a bet greater than zero and no more than your balance.",
-                        "Invalid Bet",
-                        JOptionPane.ERROR_MESSAGE
-                );
-            } catch (NumberFormatException exception) {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Enter a valid number for your bet.",
-                        "Invalid Bet",
-                        JOptionPane.ERROR_MESSAGE
-                );
+                System.out.println("Invalid bet amount.");
+
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a whole number.");
             }
         }
 
         return true;
     }
 
-    private String moneyText(double amount) {
-        long cents = Math.round(amount * 100);
-        return "$" + cents / 100 + "." + (cents % 100 < 10 ? "0" : "") + cents % 100;
-    }
+    /**
+     * Updates the balance after the round result.
+     */
+    public void updateBalance(int amount) {
 
-    public void winBet() {
-        requireActiveBet();
-        balance += currentBet * 2;
-        currentBet = 0;
-    }
+        if (currentBet == 0) {
+            return;
+        }
 
-    public void winBlackjack() {
-        requireActiveBet();
-        balance += currentBet * 2.5;
-        currentBet = 0;
-    }
+        if (amount == currentBet ||
+                amount == -currentBet || amount == 0) {
 
-    public void pushBet() {
-        requireActiveBet();
-        balance += currentBet;
-        currentBet = 0;
-    }
-
-    public void loseBet() {
-        requireActiveBet();
-        currentBet = 0;
-    }
-
-    private void requireActiveBet() {
-        if (currentBet <= 0) {
-            throw new IllegalStateException("There is no active bet to settle.");
+            balance = balance + amount;
+            currentBet = 0;
         }
     }
 
+    /**
+     * Deals another card to the player.
+     */
     public void hit() {
-        if (deck == null) {
-            throw new IllegalStateException("Set the active deck before playing.");
-        }
-        if (standing) {
-            throw new IllegalStateException("A standing player cannot hit.");
-        }
 
-        BlackjackCard card = deck.dealCard();
+        if (deck != null && !standing &&
+                !hand.isBust() && currentBet > 0) {
 
-        if (card == null) {
-            throw new IllegalStateException("The deck has no cards left to deal.");
-        }
+            BlackjackCard card = deck.dealCard();
 
-        hand.addCard(card);
+            if (card != null) {
 
-        if (hand.isBust()) {
-            standing = true;
-            JOptionPane.showMessageDialog(
-                    null,
-                    getName() + " drew " + card + " and busted with " + hand.getTotal() + ".",
-                    "Bust",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+                hand.addCard(card);
+
+                System.out.println("You drew: " + card);
+                System.out.println("Hand total: " + hand.getTotal());
+
+                if (hand.isBust()) {
+                    standing = true;
+                    System.out.println("You busted!");
+                }
+            }
         }
     }
 
+    /**
+     * Ends the player's turn.
+     */
     public void stand() {
         standing = true;
     }
 
+    /**
+     * Resets the player's hand for the next round.
+     */
     public void prepareForNewRound() {
-        if (currentBet > 0) {
-            throw new IllegalStateException("Settle the current bet before starting a new round.");
-        }
 
-        hand.clear();
-        standing = false;
+        if (currentBet == 0) {
+            hand.clear();
+            standing = false;
+        }
     }
 
+    /**
+     * Allows the player to choose Hit or Stand.
+     */
     @Override
     public void play() {
-        if (deck == null) {
-            throw new IllegalStateException("Set the active deck before starting the player's turn.");
-        }
-        if (currentBet == 0 && !promptForBet()) {
-            standing = true;
+
+        if (currentBet == 0 || deck == null || input == null) {
             return;
         }
+
         if (hand.isNaturalBlackjack()) {
             standing = true;
             return;
         }
 
         while (!standing && !hand.isBust()) {
-            Object[] options = {"Hit", "Stand"};
 
-            int choice = JOptionPane.showOptionDialog(
-                    null,
-                    getName() + "'s hand: " + hand.getCards()
-                            + "\nHand total: " + hand.getTotal(),
-                    "Blackjack",
-                    JOptionPane.YES_NO_OPTION,
-                    JOptionPane.QUESTION_MESSAGE,
-                    null,
-                    options,
-                    options[0]
-            );
+            System.out.println("\nYour hand: " + hand.getCards());
+            System.out.println("Hand total: " + hand.getTotal());
 
-            if (choice == 0) {
-                hit();
-            } else {
+            System.out.println("1. Hit");
+            System.out.println("2. Stand");
+            System.out.print("Enter your choice: ");
+
+            if (!input.hasNextLine()) {
                 stand();
+                return;
+            }
+
+            String choice = input.nextLine().trim();
+
+            if (choice.equals("1")) {
+                hit();
+
+            } else if (choice.equals("2")) {
+                stand();
+
+            } else {
+                System.out.println("Invalid choice. Try again.");
             }
         }
     }
